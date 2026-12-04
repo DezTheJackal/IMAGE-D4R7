@@ -27,3 +27,12 @@ Tools and Libraries Used
 * Navigate to the API Keys page: https://darksky.net/dev/register
 * Click on the Generate API Key button
 * Use the API key in the code
+
+Usage
+
+To use the IMAGE-D4R7 tool, simply upload an image to the tool and provide your Google Maps and Dark Sky API keys.
+
+python main.py path/to/image.jpg google_maps_api_key dark_sky_api_key
+
+
+The tool will output the extracted EXIF metadata, weather information, and geolocation data.
