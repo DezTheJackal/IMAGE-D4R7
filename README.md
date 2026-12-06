@@ -1,38 +1,49 @@
+<p align="center"><img src="assets/logo.png" width="180" alt="IMAGE-D4R7 logo"></p>
+
 # IMAGE-D4R7
-Tool Overview
 
-IMAGE-D4R7 is an Open-Source Intelligence (OSINT) tool designed to analyze images uploaded by users and provide a precise location based on the image's metadata and content. The tool will utilize various libraries and APIs to extract information from the image, including:
+Image OSINT toolkit by **DezTheJackal**. Pull location, time, weather, text and other intelligence out of a photo.
 
-1. EXIF Data: Extract metadata from the image file, such as camera settings, location, and timestamp.
-2. Weather Information: Use APIs to retrieve current and forecasted weather conditions at the extracted location.
-3. Image Content Analysis: Utilize computer vision libraries to analyze the image content and extract potential OSINT identifiers, such as text, logos, or faces.
-4. Geolocation: Use geocoding libraries to determine the precise location of the image based on the extracted metadata and content analysis.
+> **Legal:** only analyse images you own or are authorised to analyse.
 
-Tools and Libraries Used
+## Features
 
-1. Pillow: A Python imaging library used to open, manipulate, and save various image file formats.
-2. Exifread: A Python library used to extract EXIF metadata from image files.
-3. OpenCV: A computer vision library used for image and video processing, feature detection, and object recognition.
-4. Google Maps API: Used to retrieve geocoding data and determine the precise location of the image. Obtain a Google Maps API key by following these steps:
-* Go to the Google Cloud Console: https://console.cloud.google.com/
-* Create a new project or select an existing one
-* Navigate to the API Library page: https://console.cloud.google.com/apis/library
-* Search for the Google Maps Geocoding API and click on the result
-* Click on the Enable button
-* Create a new API key or select an existing one
-* Use the API key in the code
-5. Dark Sky API: Used to retrieve current and forecasted weather conditions at the extracted location. Obtain a Dark Sky API key by following these steps:
-* Go to the Dark Sky API website: https://darksky.net/dev
-* Create a new account or log in to an existing one
-* Navigate to the API Keys page: https://darksky.net/dev/register
-* Click on the Generate API Key button
-* Use the API key in the code
+| # | Option | What it does |
+|---|--------|--------------|
+| 1 | Select image | Load a photo |
+| 2 | EXIF metadata | Camera, software, timestamps, raw GPS tags |
+| 3 | GPS + address | Decimal coordinates, map link, reverse-geocoded address |
+| 4 | Weather | Historical weather at the capture time and place |
+| 5 | Text + QR | OCR text and QR code payloads |
+| 6 | Face count | Number of faces (detection only, no recognition) |
+| 7 | Full report | Runs everything, saves `reports/<name>_report.json` |
+| 8 | API key | Optional Google Maps key |
 
-Usage
+## Install
 
-To use the IMAGE-D4R7 tool, simply upload an image to the tool and provide your Google Maps and Dark Sky API keys.
+```bash
+pip install -r requirements.txt
+sudo apt install tesseract-ocr     # needed for option 5
+```
 
-python main.py path/to/image.jpg google_maps_api_key dark_sky_api_key
+## Usage
 
+```bash
+python main.py                  # menu, then pick option 1 to load an image
+python main.py photo.jpg        # menu with image preloaded
+python main.py photo.jpg --full # full report, no menu
+```
 
-The tool will output the extracted EXIF metadata, weather information, and geolocation data.
+## API keys
+
+None required. Geocoding uses OpenStreetMap Nominatim and weather uses Open-Meteo.
+For Google geocoding, use menu option 8 or set `GOOGLE_MAPS_API_KEY`.
+
+## Notes
+
+- Most social platforms strip EXIF, so GPS/time only exist on original files.
+- EXIF timestamps are camera-local time, which matches Open-Meteo's local-time lookup.
+
+## Licence
+
+Apache 2.0
