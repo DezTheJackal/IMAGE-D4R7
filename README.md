@@ -40,20 +40,31 @@ sudo apt install tesseract-ocr     # needed for option 5
 ## Usage
 
 ```bash
-python main.py                  # menu, then pick option 1 to load an image
-python main.py photo.jpg        # menu with image preloaded
-python main.py photo.jpg --full # full report, no menu
+python main.py                      # menu, then pick option 1 to load a file
+python main.py photo.jpg            # menu with file preloaded
+python main.py report.pdf --full    # full report, no menu
+python main.py photo.jpg --full --output out --timeout 30 -v
 ```
+
+| Flag | Meaning |
+|------|---------|
+| `--full` | run the full report and exit |
+| `--output DIR` | folder for JSON reports (default `reports`) |
+| `--timeout SECS` | network timeout in seconds (default 15) |
+| `-v`, `--verbose` | show HTTP request debug output |
 
 ## API keys
 
 None required. Geocoding uses OpenStreetMap Nominatim and weather uses Open-Meteo.
-For Google geocoding, use menu option 8 or set `GOOGLE_MAPS_API_KEY`.
+For Google geocoding, use menu option 9 or set `GOOGLE_MAPS_API_KEY`.
 
 ## Notes
 
 - Most social platforms strip EXIF, so GPS/time only exist on original files.
 - EXIF timestamps are camera-local time, which matches Open-Meteo's local-time lookup.
+- OpenCV is pinned to 4.x: version 5.x ships no face-detection data, so option 6 would fail.
+- A GPS tag of 0,0 means the camera had no fix, so it is reported as not a real location.
+- Photos from the last few days use Open-Meteo's forecast data, as its archive lags behind.
 
 ## Licence
 
