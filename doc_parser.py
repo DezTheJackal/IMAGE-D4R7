@@ -337,3 +337,5 @@ def get_doc_metadata(path):
     except Exception as exc:  # noqa: BLE001 - parsers raise many types on malformed input
         raise MetadataError(f"{type(exc).__name__}: {exc}") from exc
     return {"format": fmt, "sections": sections, "flags": flags}
+
+
