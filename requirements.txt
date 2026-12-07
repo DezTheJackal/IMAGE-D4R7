@@ -3,3 +3,7 @@ exifread
 requests
 opencv-python
 pytesseract
+pypdf
+cryptography
+olefile
+defusedxml
