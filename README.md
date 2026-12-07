@@ -58,4 +58,3 @@ For Google geocoding, use menu option 8 or set `GOOGLE_MAPS_API_KEY`.
 ## Licence
 
 Apache 2.0
-
