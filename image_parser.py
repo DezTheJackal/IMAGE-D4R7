@@ -10,8 +10,10 @@ from PIL import Image
 def extract_exif(path):
     """Return {tag: str(value)} for all EXIF tags (thumbnails skipped)."""
     with open(path, "rb") as fh:
-        tags = exifread.process_file(fh, details=False)
-    return tags
+        try:
+            return exifread.process_file(fh, details=False)
+        except Exception:  # noqa: BLE001 - exifread raises varied errors on corrupt files
+            return {}
 
 
 def _to_degrees(values):
@@ -32,6 +34,11 @@ def get_gps(tags):
     if str(tags.get("GPS GPSLongitudeRef", "E")).strip() == "W":
         lon = -lon
     return lat, lon
+
+
+def is_null_island(coords):
+    """True for (0, 0): phones write it when they had no GPS fix, so it is not a place."""
+    return coords is not None and abs(coords[0]) < 1e-6 and abs(coords[1]) < 1e-6
 
 
 def get_timestamp(tags):
@@ -60,15 +67,29 @@ def find_qr_codes(path):
     return [d for d in decoded if d] if ok else []
 
 
+def is_image(path):
+    """True if Pillow can open the file as an image (or it looks like HEIC/HEIF)."""
+    try:
+        with Image.open(path) as img:
+            img.verify()
+        return True
+    except Exception:  # noqa: BLE001 - any decode failure means "not an image"
+        pass
+    with open(path, "rb") as fh:
+        head = fh.read(12)
+    return head[4:8] == b"ftyp" and head[8:12] in (
+        b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"heif")
+
+
 def count_faces(path):
     """Return number of frontal faces detected (detection only, no recognition)."""
     img = cv2.imread(path)
     if img is None:
-        return 0
+        raise RuntimeError("OpenCV cannot decode this image (HEIC? convert to JPG)")
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     if cascade.empty():
-        raise RuntimeError("Haar cascade missing - install 'opencv-python' "
-                           "(not the headless build)")
+        raise RuntimeError("Haar cascade missing - install 'opencv-python<5' (OpenCV 5.x "
+                           "and the headless build do not ship it)")
     return len(cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5))
