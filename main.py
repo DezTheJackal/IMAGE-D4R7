@@ -6,15 +6,20 @@ Install: pip install -r requirements.txt   (OCR also needs the tesseract binary)
 Usage  : python main.py                      (numbered menu)
          python main.py photo.jpg            (menu, file preloaded)
          python main.py report.pdf --full    (run everything, no menu)
+Flags  : --output DIR (report folder)  --timeout SECS (network)  -v (HTTP debug)
 Keys   : optional GOOGLE_MAPS_API_KEY env var (falls back to free OpenStreetMap)
 """
 import argparse
 import json
+import logging
 import os
 import sys
 from datetime import datetime
 
+os.environ.setdefault("OPENCV_LOG_LEVEL", "SILENT")  # must be set before cv2 loads
+
 import cv2
+from PIL import UnidentifiedImageError
 
 import doc_parser as dp
 import geolocation_api
@@ -103,8 +108,9 @@ MENU = f"""
 class Session:
     """Holds the current file (image or document) so each menu option is independent."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, output="reports"):
         self.path = self.kind = None
+        self.output_dir = output
         self.google_key = os.environ.get("GOOGLE_MAPS_API_KEY")
         self.tags = {}
         if path:
@@ -116,7 +122,13 @@ class Session:
             print(f"  {R}[!] File not found: {path}{X}")
             return False
         try:
-            kind = "document" if dp.is_document(path) else "image"
+            if dp.is_document(path):
+                kind = "document"
+            elif ip.is_image(path):
+                kind = "image"
+            else:
+                print(f"  {R}[!] Unsupported file: need an image, PDF or Office/ODF document.{X}")
+                return False
             self.tags = ip.extract_exif(path) if kind == "image" else {}
         except OSError as exc:
             print(f"  {R}[!] Cannot read file: {exc}{X}")
@@ -151,6 +163,9 @@ class Session:
         if not coords:
             print("  No GPS data in EXIF.")
             return None
+        if ip.is_null_island(coords):
+            print("  GPS tag is 0,0 - the camera had no fix, so this is not a real location.")
+            return {"lat": 0.0, "lon": 0.0, "warning": "null island - no GPS fix"}
         lat, lon = coords
         print(f"  Coordinates : {lat:.6f}, {lon:.6f}")
         print(f"  Map         : https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}")
@@ -161,8 +176,8 @@ class Session:
 
     def weather(self):
         coords, when = ip.get_gps(self.tags), ip.get_timestamp(self.tags)
-        if not coords or not when:
-            print("  Needs both GPS and a capture timestamp in EXIF.")
+        if not coords or ip.is_null_island(coords) or not when:
+            print("  Needs a real GPS fix and a capture timestamp in EXIF.")
             return None
         wx = weather_api.get_weather(*coords, when)
         if wx:
@@ -173,6 +188,9 @@ class Session:
     def text(self):
         try:
             txt = ip.extract_text(self.path)
+        except UnidentifiedImageError:
+            print(f"  {R}[!] Pillow cannot decode this image (HEIC? convert to JPG first).{X}")
+            txt = None
         except Exception as exc:  # pytesseract raises varied errors if binary missing
             print(f"  {R}[!] OCR failed (is tesseract installed?): {exc}{X}")
             txt = None
@@ -215,11 +233,20 @@ class Session:
         for name in steps:
             print(f"\n{C}--- {name.upper()} ---{X}")
             report[name] = getattr(self, name)()
-        os.makedirs("reports", exist_ok=True)
-        out = os.path.join("reports", f"{os.path.splitext(os.path.basename(self.path))[0]}_report.json")
+        os.makedirs(self.output_dir, exist_ok=True)
+        out = os.path.join(self.output_dir, f"{os.path.splitext(os.path.basename(self.path))[0]}_report.json")
         with open(out, "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=2, default=str)
         print(f"\n  {G}[+] Report saved: {out}{X}")
+
+
+def ask(prompt):
+    """input() that returns None instead of raising on Ctrl-C / closed stdin."""
+    try:
+        return input(prompt)
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
 
 
 def run_menu(s):
@@ -230,17 +257,18 @@ def run_menu(s):
     while True:
         print(MENU)
         print(f"  File: {s.path or '(none)'}" + (f" [{s.kind}]" if s.kind else ""))
-        try:
-            choice = input(f"\n  {C}Select option > {X}").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
+        choice = ask(f"\n  {C}Select option > {X}")
+        if choice is None or choice.strip() == "0":
             return
-        if choice == "0":
-            return
+        choice = choice.strip()
         if choice == "1":
-            s.load(input("  File path (image, PDF or document): "))
+            path = ask("  File path (image, PDF or document): ")
+            if path and path.strip():
+                s.load(path)
         elif choice == "9":
-            s.google_key = input("  Google Maps API key (blank = use OpenStreetMap): ").strip() or None
+            key = ask("  Google Maps API key (blank = use OpenStreetMap): ")
+            if key is not None:
+                s.google_key = key.strip() or None
         elif choice in actions:
             if s.need_file(needs[choice]):
                 print()
@@ -253,10 +281,20 @@ def main():
     ap = argparse.ArgumentParser(description="IMAGE-D4R7 image and document OSINT toolkit")
     ap.add_argument("file", nargs="?", help="image, PDF or document to preload")
     ap.add_argument("--full", action="store_true", help="run full report and exit")
+    ap.add_argument("--output", default="reports",
+                    help="folder for JSON reports (default: reports)")
+    ap.add_argument("--timeout", type=int, default=15,
+                    help="network timeout in seconds (default: 15)")
+    ap.add_argument("-v", "--verbose", action="store_true",
+                    help="show HTTP request debug output")
     args = ap.parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING,
+                        format="  [debug] %(name)s: %(message)s")
+    logging.getLogger("PIL").setLevel(logging.WARNING)  # drop image-decoder noise
+    geolocation_api.TIMEOUT = weather_api.TIMEOUT = args.timeout
 
     print(BANNER)
-    s = Session(args.file)
+    s = Session(args.file, args.output)
     if args.full:
         if not s.path:
             sys.exit("--full needs a valid file path")
